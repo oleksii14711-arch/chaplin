@@ -1,0 +1,223 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id        String   @id @db.Uuid
+  email     String   @unique
+  fullName  String?  @map("full_name")
+  phone     String?
+  role      String   @default("user")
+  createdAt DateTime @default(now()) @map("created_at")
+  orders    Order[]
+  holds     SeatHold[]
+
+  @@map("users")
+}
+
+model Cinema {
+  id        String   @id @default(uuid()) @db.Uuid
+  slug      String   @unique
+  name      String
+  city      String
+  address   String
+  phone     String?
+  lat       Float?
+  lng       Float?
+  createdAt DateTime @default(now()) @map("created_at")
+  halls     Hall[]
+
+  @@map("cinemas")
+}
+
+model Hall {
+  id        String   @id @default(uuid()) @db.Uuid
+  cinemaId  String   @map("cinema_id") @db.Uuid
+  name      String
+  rows      Int
+  cols      Int
+  createdAt DateTime @default(now()) @map("created_at")
+  cinema    Cinema   @relation(fields: [cinemaId], references: [id], onDelete: Cascade)
+  seats     HallSeat[]
+  sessions  Session[]
+
+  @@map("halls")
+}
+
+model HallSeat {
+  id      String      @id @default(uuid()) @db.Uuid
+  hallId  String      @map("hall_id") @db.Uuid
+  row     Int
+  col     Int
+  kind    String      @default("standard")
+  hall    Hall        @relation(fields: [hallId], references: [id], onDelete: Cascade)
+  holds   SeatHold[]
+  items   OrderItem[]
+  tickets Ticket[]
+
+  @@unique([hallId, row, col])
+  @@map("hall_seats")
+}
+
+model MovieGenre {
+  id     String         @id @default(uuid()) @db.Uuid
+  slug   String         @unique
+  name   String
+  movies MovieToGenre[]
+
+  @@map("movie_genres")
+}
+
+model Movie {
+  id            String         @id @default(uuid()) @db.Uuid
+  title         String
+  originalTitle String?        @map("original_title")
+  description   String?
+  posterUrl     String?        @map("poster_url")
+  trailerUrl    String?        @map("trailer_url")
+  durationMin   Int            @map("duration_min")
+  rating        Decimal?       @db.Decimal(3, 1)
+  ageRating     String?        @map("age_rating")
+  releaseDate   DateTime?      @map("release_date") @db.Date
+  isPublished   Boolean        @default(true) @map("is_published")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  genres        MovieToGenre[]
+  sessions      Session[]
+
+  @@map("movies")
+}
+
+model MovieToGenre {
+  movieId String     @map("movie_id") @db.Uuid
+  genreId String     @map("genre_id") @db.Uuid
+  movie   Movie      @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  genre   MovieGenre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([movieId, genreId])
+  @@map("movie_to_genre")
+}
+
+model Session {
+  id           String     @id @default(uuid()) @db.Uuid
+  movieId      String     @map("movie_id") @db.Uuid
+  hallId       String     @map("hall_id") @db.Uuid
+  startsAt     DateTime   @map("starts_at")
+  endsAt       DateTime   @map("ends_at")
+  basePriceUah Int        @map("base_price_uah")
+  vipPriceUah  Int        @map("vip_price_uah")
+  lovePriceUah Int        @map("love_price_uah")
+  language     String     @default("UA")
+  format       String     @default("2D")
+  isCancelled  Boolean    @default(false) @map("is_cancelled")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  movie        Movie      @relation(fields: [movieId], references: [id])
+  hall         Hall       @relation(fields: [hallId], references: [id])
+  holds        SeatHold[]
+  orders       Order[]
+
+  @@index([startsAt])
+  @@map("sessions")
+}
+
+model SeatHold {
+  id        String   @id @default(uuid()) @db.Uuid
+  sessionId String   @map("session_id") @db.Uuid
+  seatId    String   @map("seat_id") @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  expiresAt DateTime @map("expires_at")
+  orderId   String?  @map("order_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  seat      HallSeat @relation(fields: [seatId], references: [id], onDelete: Cascade)
+  user      User?    @relation(fields: [userId], references: [id])
+
+  @@unique([sessionId, seatId])
+  @@map("seat_holds")
+}
+
+model Order {
+  id            String      @id @default(uuid()) @db.Uuid
+  userId        String      @map("user_id") @db.Uuid
+  sessionId     String      @map("session_id") @db.Uuid
+  status        String      @default("pending")
+  totalUah      Int         @map("total_uah")
+  liqpayOrderId String?     @unique @map("liqpay_order_id")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  paidAt        DateTime?   @map("paid_at")
+  user          User        @relation(fields: [userId], references: [id])
+  session       Session     @relation(fields: [sessionId], references: [id])
+  items         OrderItem[]
+  tickets       Ticket[]
+  payments      Payment[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id       String   @id @default(uuid()) @db.Uuid
+  orderId  String   @map("order_id") @db.Uuid
+  seatId   String   @map("seat_id") @db.Uuid
+  priceUah Int      @map("price_uah")
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  seat     HallSeat @relation(fields: [seatId], references: [id])
+
+  @@unique([orderId, seatId])
+  @@map("order_items")
+}
+
+model Ticket {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @map("order_id") @db.Uuid
+  seatId    String   @map("seat_id") @db.Uuid
+  code      String   @unique
+  qrPayload String   @map("qr_payload")
+  issuedAt  DateTime @default(now()) @map("issued_at")
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  seat      HallSeat @relation(fields: [seatId], references: [id])
+
+  @@unique([orderId, seatId])
+  @@map("tickets")
+}
+
+model Payment {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @map("order_id") @db.Uuid
+  provider  String   @default("liqpay")
+  amountUah Int      @map("amount_uah")
+  status    String
+  raw       Json?
+  createdAt DateTime @default(now()) @map("created_at")
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model WebhookEvent {
+  id          String    @id @default(uuid()) @db.Uuid
+  provider    String
+  externalId  String    @map("external_id")
+  payload     Json
+  processedAt DateTime? @map("processed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@unique([provider, externalId])
+  @@map("webhook_events")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  actorId   String?  @map("actor_id") @db.Uuid
+  action    String
+  entity    String
+  entityId  String?  @map("entity_id")
+  metadata  Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("audit_logs")
+}
